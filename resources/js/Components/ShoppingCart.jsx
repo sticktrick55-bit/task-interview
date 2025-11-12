@@ -14,35 +14,61 @@ export default function ShoppingCart({ refresh, onCartUpdated }) {
         fetchCart();
     }, [refresh]);
 
+    // Also fetch cart when component mounts to ensure fresh data
+    useEffect(() => {
+        fetchCart();
+    }, []);
+
+    // Retry helper function with exponential backoff
+    const retryRequest = async (requestFn, maxRetries = 3) => {
+        for (let i = 0; i < maxRetries; i++) {
+            try {
+                return await requestFn();
+            } catch (error) {
+                if (i === maxRetries - 1) throw error;
+                // Wait before retrying (100ms, 200ms, 400ms)
+                await new Promise(resolve => setTimeout(resolve, 100 * Math.pow(2, i)));
+            }
+        }
+    };
+
     const fetchCart = async () => {
         try {
             setLoading(true);
-            const response = await axios.get('/api/cart');
+            const response = await retryRequest(() => axios.get('/api/cart'));
+            console.log('Cart loaded successfully:', response.data);
             setCart(response.data);
             setError(null);
         } catch (err) {
-            setError('Failed to load cart');
-            console.error(err);
+            console.error('Cart fetch error:', err);
+            if (err.response?.status === 401) {
+                setError('Session expired. Please login again.');
+                setTimeout(() => window.location.href = '/login', 2000);
+            } else {
+                setError('Failed to load cart. Please refresh the page.');
+            }
         } finally {
             setLoading(false);
         }
     };
 
     const handleUpdateQuantity = async (itemId, newQuantity) => {
-        if (newQuantity < 1) return;
+        if (newQuantity < 1 || updatingItem === itemId) return;
 
         try {
             setUpdatingItem(itemId);
-            const response = await axios.put(`/api/cart/update/${itemId}`, {
-                quantity: newQuantity
-            });
+            const response = await retryRequest(() => 
+                axios.put(`/api/cart/update/${itemId}`, {
+                    quantity: newQuantity
+                })
+            );
             setCart(response.data);
             onCartUpdated();
         } catch (err) {
             if (err.response?.status === 422) {
                 setError(err.response.data.message);
             } else {
-                setError('Failed to update cart item');
+                setError('Failed to update quantity. Please try again.');
             }
             setTimeout(() => setError(null), 3000);
         } finally {
@@ -51,9 +77,13 @@ export default function ShoppingCart({ refresh, onCartUpdated }) {
     };
 
     const handleRemoveItem = async (itemId) => {
+        if (removingItem === itemId) return;
+        
         try {
             setRemovingItem(itemId);
-            const response = await axios.delete(`/api/cart/remove/${itemId}`);
+            const response = await retryRequest(() => 
+                axios.delete(`/api/cart/remove/${itemId}`)
+            );
             setCart(response.data);
             onCartUpdated();
         } catch (err) {

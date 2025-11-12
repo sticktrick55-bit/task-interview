@@ -13,10 +13,23 @@ export default function ProductList({ onProductAdded }) {
         fetchProducts();
     }, []);
 
+    // Retry helper function with exponential backoff
+    const retryRequest = async (requestFn, maxRetries = 3) => {
+        for (let i = 0; i < maxRetries; i++) {
+            try {
+                return await requestFn();
+            } catch (error) {
+                if (i === maxRetries - 1) throw error;
+                // Wait before retrying (100ms, 200ms, 400ms)
+                await new Promise(resolve => setTimeout(resolve, 100 * Math.pow(2, i)));
+            }
+        }
+    };
+
     const fetchProducts = async () => {
         try {
             setLoading(true);
-            const response = await axios.get('/api/products');
+            const response = await retryRequest(() => axios.get('/api/products'));
             setProducts(response.data);
             // Initialize quantities
             const initialQuantities = {};
@@ -26,8 +39,8 @@ export default function ProductList({ onProductAdded }) {
             setQuantities(initialQuantities);
             setError(null);
         } catch (err) {
-            setError('Failed to load products');
-            console.error(err);
+            setError('Failed to load products. Please refresh the page.');
+            console.error('Fetch products error:', err);
         } finally {
             setLoading(false);
         }
@@ -42,14 +55,20 @@ export default function ProductList({ onProductAdded }) {
     };
 
     const handleAddToCart = async (product) => {
+        // Prevent double-clicking
+        if (addingToCart === product.id) return;
+        
         try {
             setAddingToCart(product.id);
+            setError(null);
             const quantity = quantities[product.id];
 
-            const response = await axios.post('/api/cart/add', {
-                product_id: product.id,
-                quantity: quantity
-            });
+            const response = await retryRequest(() => 
+                axios.post('/api/cart/add', {
+                    product_id: product.id,
+                    quantity: quantity
+                })
+            );
 
             setSuccessMessage(`${product.name} added to cart!`);
             setTimeout(() => setSuccessMessage(null), 3000);
@@ -59,12 +78,16 @@ export default function ProductList({ onProductAdded }) {
                 [product.id]: 1
             }));
         } catch (err) {
+            console.error('Add to cart error:', err);
             if (err.response?.status === 422) {
                 setError(err.response.data.message);
+            } else if (err.response?.status === 401) {
+                setError('Session expired. Please login again.');
+                setTimeout(() => window.location.href = '/login', 2000);
             } else {
-                setError('Failed to add product to cart');
+                setError('Failed to add product. Retrying...');
             }
-            setTimeout(() => setError(null), 3000);
+            setTimeout(() => setError(null), 5000);
         } finally {
             setAddingToCart(null);
         }

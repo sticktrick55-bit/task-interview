@@ -1,0 +1,1 @@
+import{j as m}from"./app-DK7-T6fi.js";function o({value:t,className:e="",htmlFor:r,children:s}){return m.jsx("label",{htmlFor:r,className:`block font-medium text-sm text-gray-700 ${e}`,children:t||s})}export{o as I};

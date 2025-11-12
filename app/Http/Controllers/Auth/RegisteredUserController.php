@@ -36,8 +36,6 @@ class RegisteredUserController extends Controller
 
         event(new Registered($user));
 
-        Auth::login($user);
-
-        return redirect()->route('dashboard');
+        return redirect()->route('login')->with('status', 'Registration successful! Please login with your credentials.');
     }
 }

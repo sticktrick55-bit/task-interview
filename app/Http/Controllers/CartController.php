@@ -21,36 +21,44 @@ class CartController extends Controller
                 return response()->json(['message' => 'Unauthenticated'], 401);
             }
 
-            // Get or create cart for user
-            $cart = Cart::where('user_id', $user->id)->with('items.product')->first();
+            // Get or create cart for user with optimized query
+            $cart = Cart::with(['items.product:id,name,price,stock_quantity'])
+                ->where('user_id', $user->id)
+                ->first();
             
             if (!$cart) {
                 $cart = Cart::create(['user_id' => $user->id]);
+                return response()->json([
+                    'success' => true,
+                    'id' => $cart->id,
+                    'items' => [],
+                    'total' => 0.0,
+                ]);
             }
 
-            $items = $cart->items()->with('product')->get()->map(function ($item) {
+            // Map items with product data
+            $items = $cart->items->map(function ($item) {
                 return [
                     'id' => $item->id,
                     'product_id' => $item->product_id,
                     'product' => [
                         'id' => $item->product->id,
                         'name' => $item->product->name,
-                        'price' => floatval($item->product->price),
+                        'price' => (float) $item->product->price,
                         'stock_quantity' => $item->product->stock_quantity,
                     ],
-                    'quantity' => intval($item->quantity),
+                    'quantity' => (int) $item->quantity,
                 ];
             });
 
-            $total = $items->sum(function ($item) {
-                return $item['product']['price'] * $item['quantity'];
-            });
+            // Calculate total
+            $total = $items->sum(fn($item) => $item['product']['price'] * $item['quantity']);
 
             return response()->json([
                 'success' => true,
                 'id' => $cart->id,
                 'items' => $items->values(),
-                'total' => floatval($total),
+                'total' => (float) $total,
             ]);
         } catch (\Exception $e) {
             Log::error('Cart index error: ' . $e->getMessage());
@@ -70,43 +78,39 @@ class CartController extends Controller
             $product_id = $request->input('product_id');
             $quantity = $request->input('quantity', 1);
 
+            // Validate inputs
             if (!$product_id || !is_numeric($quantity) || $quantity < 1) {
                 return response()->json(['message' => 'Invalid product or quantity'], 422);
             }
 
-            $product = Product::find($product_id);
+            // Get product with lock for update to prevent race conditions
+            $product = Product::lockForUpdate()->find($product_id);
             
             if (!$product) {
                 return response()->json(['message' => 'Product not found'], 404);
             }
 
-            if ($product->stock_quantity < $quantity) {
-                return response()->json([
-                    'message' => 'Insufficient stock',
-                    'available' => $product->stock_quantity,
-                ], 422);
-            }
-
             // Get or create cart
-            $cart = Cart::where('user_id', $user->id)->first();
-            if (!$cart) {
-                $cart = Cart::create(['user_id' => $user->id]);
-            }
+            $cart = Cart::firstOrCreate(['user_id' => $user->id]);
 
             // Check if product already in cart
             $existingItem = CartItem::where('cart_id', $cart->id)
                 ->where('product_id', $product_id)
                 ->first();
 
+            $totalQuantity = $existingItem ? $existingItem->quantity + $quantity : $quantity;
+
+            // Check stock availability
+            if ($product->stock_quantity < $totalQuantity) {
+                return response()->json([
+                    'message' => 'Insufficient stock',
+                    'available' => $product->stock_quantity,
+                ], 422);
+            }
+
+            // Update or create cart item
             if ($existingItem) {
-                $newQuantity = $existingItem->quantity + $quantity;
-                if ($product->stock_quantity < $newQuantity) {
-                    return response()->json([
-                        'message' => 'Insufficient stock for this quantity',
-                        'available' => $product->stock_quantity,
-                    ], 422);
-                }
-                $existingItem->update(['quantity' => $newQuantity]);
+                $existingItem->update(['quantity' => $totalQuantity]);
             } else {
                 CartItem::create([
                     'cart_id' => $cart->id,
@@ -122,7 +126,7 @@ class CartController extends Controller
 
             return $this->index($request);
         } catch (\Exception $e) {
-            Log::error('Cart add error: ' . $e->getMessage());
+            Log::error('Cart add error: ' . $e->getMessage() . ' | Stack: ' . $e->getTraceAsString());
             return response()->json(['message' => 'Error adding to cart', 'error' => $e->getMessage()], 500);
         }
     }

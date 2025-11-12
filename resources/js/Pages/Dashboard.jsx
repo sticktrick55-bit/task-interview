@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Head } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import ProductList from '@/Components/ProductList';
 import ShoppingCart from '@/Components/ShoppingCart';
 
@@ -8,7 +8,16 @@ export default function Dashboard({ auth }) {
     const [cartRefresh, setCartRefresh] = useState(0);
 
     const handleCartUpdated = () => {
+        // Force cart refresh by incrementing the counter
         setCartRefresh(prev => prev + 1);
+    };
+
+    const handleTabChange = (tab) => {
+        setActiveTab(tab);
+        // If switching to cart, force a refresh to load latest items
+        if (tab === 'cart') {
+            setCartRefresh(prev => prev + 1);
+        }
     };
 
     return (
@@ -23,14 +32,14 @@ export default function Dashboard({ auth }) {
                             </div>
                             <div className="flex items-center space-x-4">
                                 <span className="text-gray-700">Welcome, {auth.user.name}!</span>
-                                <a
+                                <Link
                                     href={route('logout')}
                                     method="post"
                                     as="button"
-                                    className="text-gray-600 hover:text-gray-900"
+                                    className="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700 font-medium cursor-pointer"
                                 >
                                     Logout
-                                </a>
+                                </Link>
                             </div>
                         </div>
                     </div>
@@ -39,7 +48,7 @@ export default function Dashboard({ auth }) {
                 <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
                     <div className="flex space-x-4 mb-6">
                         <button
-                            onClick={() => setActiveTab('products')}
+                            onClick={() => handleTabChange('products')}
                             className={`px-4 py-2 rounded font-medium ${
                                 activeTab === 'products'
                                     ? 'bg-blue-600 text-white'
@@ -49,7 +58,7 @@ export default function Dashboard({ auth }) {
                             Browse Products
                         </button>
                         <button
-                            onClick={() => setActiveTab('cart')}
+                            onClick={() => handleTabChange('cart')}
                             className={`px-4 py-2 rounded font-medium ${
                                 activeTab === 'cart'
                                     ? 'bg-blue-600 text-white'

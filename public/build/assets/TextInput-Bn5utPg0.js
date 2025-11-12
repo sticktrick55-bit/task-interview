@@ -1,1 +1,0 @@
-import{j as n}from"./app-MGENfLCO.js";function e({message:r,className:t=""}){return r?n.jsx("div",{className:`${t} text-sm text-red-600 space-y-1`,children:r}):null}function i({type:r="text",className:t="",...o}){return n.jsx("input",{...o,type:r,className:`border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm ${t}`})}export{e as I,i as T};

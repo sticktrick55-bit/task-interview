@@ -20,6 +20,12 @@ return Application::configure(basePath: dirname(__DIR__))
         //
     })
     ->withExceptions(function (Exceptions $exceptions) {
-        //
+        $exceptions->respond(function ($response, $exception, $request) {
+            // Only redirect to login on 419 for non-API requests
+            if ($response->getStatusCode() === 419 && !$request->is('api/*')) {
+                return redirect()->route('login');
+            }
+            return $response;
+        });
     })
     ->create();

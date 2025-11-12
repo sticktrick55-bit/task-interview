@@ -1,5 +1,6 @@
 import './bootstrap';
 import '../css/app.css';
+import './utils/axiosSetup'; // Import axios configuration
 
 import { createRoot } from 'react-dom/client';
 import { createInertiaApp } from '@inertiajs/react';
